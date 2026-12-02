@@ -420,7 +420,7 @@ Markdown + KaTeX. Изображения: Ctrl+V, drag&drop, или кнопка
 <div id="authGate"><div id="authCard"><h2>MyFinNotes</h2><p>Войди по ссылке из письма. Заметки будут доступны на всех твоих устройствах.</p><input id="authEmail" type="email" autocomplete="email" placeholder="Электронная почта"><button id="magicLinkBtn" class="btn-primary" style="width:100%;padding:12px">Отправить ссылку для входа</button><div id="authMessage"></div></div></div>
 <script>
 // Заполни эти два значения из Supabase → Project Settings → API.
-const SUPABASE_URL = 'https://zzznzddgvareqbazeebo.supabase.co';
+const SUPABASE_URL = 'https://zzznzddgvareqbazeebo.sbClient.co';
 const SUPABASE_ANON_KEY = 'sb_publishable_SVIEI7pKgOdhOka7tZPtjQ_KofLWJoi';
 const SECTIONS = [
   { id: 'pfi',       name: 'ПФИ (Деривативы)',          icon: '📈' },
@@ -504,33 +504,33 @@ function dueLabel(note) {
 async function saveImageBlob(blob) {
   const id = uid();
   const path = `${currentUser.id}/${id}`;
-  const { error } = await supabase.storage.from('note-images').upload(path, blob, { contentType: blob.type || 'application/octet-stream', upsert: true });
+  const { error } = await sbClient.storage.from('note-images').upload(path, blob, { contentType: blob.type || 'application/octet-stream', upsert: true });
   if (error) throw error;
   return id;
 }
 async function getImageRecord(id) {
   const path = `${currentUser.id}/${id}`;
-  const { data, error } = await supabase.storage.from('note-images').download(path);
+  const { data, error } = await sbClient.storage.from('note-images').download(path);
   if (error) return null;
   return { id, blob: data, type: data.type };
 }
 async function deleteImageRecord(id) {
-  const { error } = await supabase.storage.from('note-images').remove([`${currentUser.id}/${id}`]);
+  const { error } = await sbClient.storage.from('note-images').remove([`${currentUser.id}/${id}`]);
   if (error) throw error;
 }
 async function getImageUrl(id) {
   if (imageUrlCache.has(id)) return imageUrlCache.get(id);
-  const { data, error } = await supabase.storage.from('note-images').createSignedUrl(`${currentUser.id}/${id}`, 3600);
+  const { data, error } = await sbClient.storage.from('note-images').createSignedUrl(`${currentUser.id}/${id}`, 3600);
   if (error || !data?.signedUrl) return null;
   imageUrlCache.set(id, data.signedUrl);
   return data.signedUrl;
 }
 async function updateImageBlob(id, blob) {
   const path = `${currentUser.id}/${id}`;
-  const { error } = await supabase.storage.from('note-images').upload(path, blob, { contentType: blob.type || 'application/octet-stream', upsert: true });
+  const { error } = await sbClient.storage.from('note-images').upload(path, blob, { contentType: blob.type || 'application/octet-stream', upsert: true });
   if (error) throw error;
   imageUrlCache.delete(id);
-  const { data } = await supabase.storage.from('note-images').createSignedUrl(path, 3600);
+  const { data } = await sbClient.storage.from('note-images').createSignedUrl(path, 3600);
   const newUrl = data?.signedUrl || '';
   if (newUrl) imageUrlCache.set(id, newUrl);
   document.querySelectorAll(`img[data-img-id="${id}"]`).forEach(img => { if (newUrl) img.src = newUrl; });
@@ -613,7 +613,7 @@ function saveAll() {
     const saveTask = async () => {
       const rows = snapshot.map(n => ({ id: n.id, user_id: currentUser.id, data: n, updated_at: new Date(n.updated || Date.now()).toISOString() }));
       if (rows.length) {
-        const { error } = await supabase.from('notes').upsert(rows, { onConflict: 'user_id,id' });
+        const { error } = await sbClient.from('notes').upsert(rows, { onConflict: 'user_id,id' });
         if (error) throw error;
       }
       setCloudStatus('Синхронизировано', 'ok');
@@ -630,7 +630,7 @@ function saveAll() {
 function saveSettings() { try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings)); } catch (e) {} }
 async function fetchCloudNotes() {
   setCloudStatus('Загружаем заметки…');
-  const { data, error } = await supabase.from('notes').select('data').eq('user_id', currentUser.id);
+  const { data, error } = await sbClient.from('notes').select('data').eq('user_id', currentUser.id);
   if (error) throw error;
   notes = (data || []).map(row => row.data).filter(Boolean);
   cloudReady = true;
@@ -638,11 +638,11 @@ async function fetchCloudNotes() {
 }
 async function deleteCloudNote(id) {
   if (!currentUser) return;
-  const { error } = await supabase.from('notes').delete().eq('user_id', currentUser.id).eq('id', id);
+  const { error } = await sbClient.from('notes').delete().eq('user_id', currentUser.id).eq('id', id);
   if (error) { setCloudStatus('Ошибка удаления', 'error'); throw error; }
 }
 function setupRealtimeSync() {
-  supabase.channel('myfinnotes-' + currentUser.id)
+  sbClient.channel('myfinnotes-' + currentUser.id)
     .on('postgres_changes', { event: '*', schema: 'public', table: 'notes', filter: 'user_id=eq.' + currentUser.id }, async () => {
       if (!appInitialized) return;
       if (!$('#editorView').hidden) {
@@ -1369,7 +1369,7 @@ function init() {
   renderSections(); updateTitle(); renderNotes();
 }
 
-let supabase = null;
+let sbClient = null;
 let currentUser = null;
 let appInitialized = false;
 function showAuthMessage(message, isError=false) {
@@ -1378,7 +1378,7 @@ function showAuthMessage(message, isError=false) {
 }
 async function signOutNow() {
   if (!confirm('Выйти из MyFinNotes на этом устройстве?')) return;
-  await supabase.auth.signOut();
+  await sbClient.auth.signOut();
   location.reload();
 }
 async function startAppForUser(user) {
@@ -1409,11 +1409,11 @@ async function bootCloudApp() {
     const email = document.getElementById('authEmail').value.trim();
     if (!email) return showAuthMessage('Введи адрес электронной почты.', true);
     const redirectTo = location.origin + location.pathname;
-    const { error } = await supabase.auth.signInWithOtp({ email, options: { emailRedirectTo: redirectTo } });
+    const { error } = await sbClient.auth.signInWithOtp({ email, options: { emailRedirectTo: redirectTo } });
     if (error) showAuthMessage('Не удалось отправить письмо: ' + error.message, true);
     else showAuthMessage('Ссылка отправлена. Открой письмо на этом устройстве и перейди по ссылке.');
   });
-  supabase.auth.onAuthStateChange((_event, session) => {
+  sbClient.auth.onAuthStateChange((_event, session) => {
     // Не выполняем запросы к Supabase непосредственно внутри auth callback.
     if (session?.user) setTimeout(() => startAppForUser(session.user), 0);
     else {
@@ -1422,7 +1422,7 @@ async function bootCloudApp() {
       setCloudStatus('Не авторизован');
     }
   });
-  const { data: { session } } = await supabase.auth.getSession();
+  const { data: { session } } = await sbClient.auth.getSession();
   if (session?.user) await startAppForUser(session.user);
 }
 bootCloudApp();
